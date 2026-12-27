@@ -1,7 +1,7 @@
 {
   "name": "release-please-action",
   "private": true,
-  "version": "5.0.0",
+  "version": "5.0.4",
   "description": "automated releases based on conventional commits",
   "main": "index.js",
   "scripts": {
@@ -50,6 +50,6 @@
     "ignore": "dist/"
   },
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=22.0.0"
   }
 }
