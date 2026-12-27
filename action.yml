@@ -70,6 +70,10 @@ inputs:
     description: 'The proto://host used for changelog links. Defaults to `gitea-url`'
     required: false
     default: ''
+  changelog-sections:
+    description: 'Extra commit types to list in the changelog, one `type: Section title` per line. Added to the standard types'
+    required: false
+    default: ''
   versioning-strategy:
     description: 'The versioning strategy to use.'
     required: false

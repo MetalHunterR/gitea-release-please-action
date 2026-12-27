@@ -205,6 +205,38 @@ describe('release-please-action', () => {
         );
       });
 
+      it('adds changelog-sections to the standard types', async () => {
+        restoreEnv = mockInputs({
+          'release-type': 'simple',
+          'changelog-sections': '\n# game assets\nContent: Game Content\n  style: Styles\n',
+        });
+        fakeManifest.createReleases.resolves([]);
+        fakeManifest.createPullRequests.resolves([]);
+        await action.main(fetch);
+        const sections = fromConfigStub.firstCall.args[2].changelogSections;
+        const find = (type: string) => sections.filter((s: any) => s.type === type);
+        assert.deepStrictEqual(find('content'), [{type: 'content', section: 'Game Content'}]);
+        assert.deepStrictEqual(find('style'), [{type: 'style', section: 'Styles'}]);
+        assert.deepStrictEqual(find('feat'), [{type: 'feat', section: 'Features'}]);
+        assert.strictEqual(find('chore')[0].hidden, true);
+      });
+
+      it('leaves changelogSections unset without the input', async () => {
+        restoreEnv = mockInputs({'release-type': 'simple'});
+        fakeManifest.createReleases.resolves([]);
+        fakeManifest.createPullRequests.resolves([]);
+        await action.main(fetch);
+        assert.ok(!('changelogSections' in fromConfigStub.firstCall.args[2]));
+      });
+
+      it('rejects malformed changelog-sections', async () => {
+        restoreEnv = mockInputs({
+          'release-type': 'simple',
+          'changelog-sections': 'content',
+        });
+        await assert.rejects(action.main(fetch), /Invalid changelog-sections line "content"/);
+      });
+
       it('allows specifying release-as', async () => {
         restoreEnv = mockInputs({
           'release-type': 'simple',
@@ -348,6 +380,29 @@ describe('release-please-action', () => {
         // Verify that changelogHost was added to all paths in repositoryConfig
         assert.strictEqual(fakeManifest.repositoryConfig['.'].changelogHost, 'https://ghe.example.com');
         assert.strictEqual(fakeManifest.repositoryConfig['packages/foo'].changelogHost, 'https://ghe.example.com');
+      });
+      it('adds changelog-sections to each path of the config file', async () => {
+        restoreEnv = mockInputs({'changelog-sections': 'content: Content'});
+        Object.defineProperty(fakeManifest, 'repositoryConfig', {
+          value: {
+            '.': {releaseType: 'node'},
+            'packages/foo': {
+              releaseType: 'node',
+              changelogSections: [{type: 'feat', section: 'New'}],
+            },
+          },
+          configurable: true,
+        });
+        fakeManifest.createReleases.resolves([]);
+        fakeManifest.createPullRequests.resolves([]);
+        await action.main(fetch);
+        const types = (path: string) =>
+          fakeManifest.repositoryConfig[path].changelogSections!.map(s => s.type);
+        assert.ok(types('.').includes('fix') && types('.').includes('content'));
+        assert.deepStrictEqual(
+          fakeManifest.repositoryConfig['packages/foo'].changelogSections,
+          [{type: 'feat', section: 'New'}, {type: 'content', section: 'Content'}]
+        );
       });
       it('defaults changelog-host to the Gitea server, keeping custom hosts', async () => {
         restoreEnv = mockInputs({});

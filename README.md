@@ -86,10 +86,30 @@ Do not use `"changelog-type": "github"`: Gitea has no API for generating release
 | `skip-labeling`            | If `true`, do not attempt to label the PR.                                                                                          |
 | `changelog-host`           | The proto://host used for changelog links. Defaults to `gitea-url`                                                                  |
 | `versioning-strategy`      | The versioning strategy to use. Defaults to `default`                                                                               |
+| `changelog-sections`       | Extra commit types to list in the changelog, one `type: Section title` per line. See [Custom commit types](#custom-commit-types)     |
 | `release-as`               | The version to release as.                                                                                                          |
 
 `fork` is accepted for compatibility but ignored: release branches are always pushed to the repository itself.
 The `github-api-url`, `github-graphql-url` and `proxy-server` inputs of the upstream action are not supported.
+
+## Custom commit types
+
+By default only `feat`, `fix`, `perf` and `revert` commits (and breaking changes) appear in the
+changelog. Use `changelog-sections` to add your own types, or to show standard types that are hidden:
+
+```yaml
+with:
+  release-type: simple
+  changelog-sections: |
+    content: Content
+    style: Styles
+```
+
+The lines are added to the standard types, or to the `changelog-sections` of your config file if
+it has any. A line for an existing type replaces its title and makes it visible.
+
+Commits of these types also cause a release: they bump the patch version, unless there are `feat`
+or breaking changes too.
 
 ## Credentials
 

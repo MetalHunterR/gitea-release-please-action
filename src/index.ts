@@ -19,6 +19,29 @@ const DEFAULT_CONFIG_FILE = 'release-please-config.json';
 const DEFAULT_MANIFEST_FILE = '.release-please-manifest.json';
 const GITHUB_SERVER_URL = 'https://github.com';
 
+interface ChangelogSection {
+  type: string;
+  section: string;
+  hidden?: boolean;
+}
+
+// The sections release-please uses when none are configured. Configuring any
+// section replaces the whole list, so `changelog-sections` is added to these.
+const DEFAULT_CHANGELOG_SECTIONS: ChangelogSection[] = [
+  {type: 'feat', section: 'Features'},
+  {type: 'feature', section: 'Features'},
+  {type: 'fix', section: 'Bug Fixes'},
+  {type: 'perf', section: 'Performance Improvements'},
+  {type: 'revert', section: 'Reverts'},
+  {type: 'docs', section: 'Documentation', hidden: true},
+  {type: 'style', section: 'Styles', hidden: true},
+  {type: 'chore', section: 'Miscellaneous Chores', hidden: true},
+  {type: 'refactor', section: 'Code Refactoring', hidden: true},
+  {type: 'test', section: 'Tests', hidden: true},
+  {type: 'build', section: 'Build System', hidden: true},
+  {type: 'ci', section: 'Continuous Integration', hidden: true},
+];
+
 interface ActionInputs {
   token: string;
   repoUrl: string;
@@ -39,6 +62,7 @@ interface ActionInputs {
   changelogHost: string;
   versioningStrategy?: string;
   releaseAs?: string;
+  changelogSections: ChangelogSection[];
 }
 
 function parseInputs(): ActionInputs {
@@ -74,6 +98,9 @@ function parseInputs(): ActionInputs {
     changelogHost: core.getInput('changelog-host') || giteaUrl,
     versioningStrategy: getOptionalInput('versioning-strategy'),
     releaseAs: getOptionalInput('release-as'),
+    changelogSections: parseChangelogSections(
+      core.getInput('changelog-sections')
+    ),
   };
   return inputs;
 }
@@ -88,6 +115,41 @@ function getOptionalBooleanInput(name: string): boolean | undefined {
     return undefined;
   }
   return core.getBooleanInput(name);
+}
+
+/**
+ * Parse the `changelog-sections` input: one `type: Section title` per line.
+ * Blank lines and lines starting with `#` are ignored.
+ */
+function parseChangelogSections(input: string): ChangelogSection[] {
+  return input
+    .split('\n')
+    .map(line => line.trim())
+    .filter(line => line && !line.startsWith('#'))
+    .map(line => {
+      const match = line.match(/^([\w-]+)\s*:\s*(\S.*)$/);
+      if (!match) {
+        throw new Error(
+          `Invalid changelog-sections line "${line}": expected "type: Section title"`
+        );
+      }
+      // release-please matches commit types in lower case
+      return {type: match[1].toLowerCase(), section: match[2]};
+    });
+}
+
+/**
+ * Add sections to a base list, replacing entries for the same commit type.
+ */
+function mergeChangelogSections(
+  extra: ChangelogSection[],
+  base: ChangelogSection[] = DEFAULT_CHANGELOG_SECTIONS
+): ChangelogSection[] {
+  const byType = new Map(base.map(section => [section.type, section]));
+  for (const section of extra) {
+    byType.set(section.type, section);
+  }
+  return [...byType.values()];
 }
 
 function loadOrBuildManifest(
@@ -105,6 +167,10 @@ function loadOrBuildManifest(
         changelogHost: inputs.changelogHost,
         versioning: inputs.versioningStrategy,
         releaseAs: inputs.releaseAs,
+        // leave unset without the input: some release types have own defaults
+        ...(inputs.changelogSections.length > 0 && {
+          changelogSections: mergeChangelogSections(inputs.changelogSections),
+        }),
       },
       {
         fork: inputs.fork,
@@ -133,6 +199,12 @@ function loadOrBuildManifest(
     const explicitHost = !!getOptionalInput('changelog-host');
     for (const path in manifest.repositoryConfig) {
       const config = manifest.repositoryConfig[path];
+      if (inputs.changelogSections.length > 0) {
+        config.changelogSections = mergeChangelogSections(
+          inputs.changelogSections,
+          config.changelogSections
+        );
+      }
       if (
         explicitHost ||
         !config.changelogHost ||
